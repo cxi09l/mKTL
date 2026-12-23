@@ -525,10 +525,9 @@ class Item:
             :func:`perform_poll` is identical to the payload returned by
             :func:`perform_get`.
 
-            A common pattern for custom subclasses involves registering
-            :func:`perform_poll` as a callback on other items, so that the value
-            of this item can be refreshed when external events occur. The
-            :func:`watch` method exists to facilitate that pattern.
+            A subclass can call :func:`watch` on other items so that their
+            updates trigger this item's poll, in addition to or instead of
+            periodic polling.
         """
 
         response = self.perform_get()
@@ -1379,14 +1378,17 @@ class Item:
 
 
     def watch(self, item):
-        """ Register a callback with the referenced item, such that the
-            current item updates itself any time the referenced item changes.
-            This is functionally equivalent to calling::
-
-              item.register(self.perform_poll)
+        """ Register a callback that polls this item whenever the referenced
+            item reports a new value.
         """
 
-        item.register(self.perform_poll)
+        item.register(self._poll_on_update)
+
+
+    def _poll_on_update(self, _item, _new_data, _new_timestamp):
+        """ Adapt the update callback arguments to a normal poll. """
+
+        self.perform_poll()
 
 
     def _propagate(self, new_data, new_timestamp):

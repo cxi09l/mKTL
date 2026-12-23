@@ -2,6 +2,7 @@ import math
 import mktl
 import pytest
 import time
+import weakref
 
 try:
     import numpy
@@ -636,6 +637,52 @@ def test_callback(run_mkd):
 
     string.value = 'more callback testing'
     assert another_callback.called == False
+
+
+class _WatchItem(mktl.Item):
+    """An already subscribed item with no daemon connection."""
+
+    def __init__(self):
+        self.full_key = 'unittest.watch'
+        self.callbacks = []
+        self.subscribed = True
+        self.polls = []
+
+    def perform_poll(self, repeat=False):
+        self.polls.append(repeat)
+
+
+def test_watch_polls_on_source_updates():
+    source = _WatchItem()
+    watcher = _WatchItem()
+    observed = []
+
+    def callback(item, value, timestamp):
+        assert item is source
+        observed.append((value, timestamp))
+
+    source.register(callback)
+    watcher.watch(source)
+    assert watcher.polls == []
+
+    source._propagate(23, 100)
+    source._propagate(0, 101)
+
+    assert observed == [(23, 100), (0, 101)]
+    assert watcher.polls == [False, False]
+
+
+def test_watch_does_not_keep_watcher_alive():
+    source = _WatchItem()
+    watcher = _WatchItem()
+    watcher.watch(source)
+    reference = weakref.ref(watcher)
+
+    del watcher
+
+    assert reference() is None
+    source._propagate(23, 100)
+    assert source.callbacks == []
 
 
 # vim: set expandtab tabstop=8 softtabstop=4 shiftwidth=4 autoindent:
